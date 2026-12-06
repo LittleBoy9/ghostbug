@@ -2,6 +2,7 @@ import type {
   BugReport,
   BugReportType,
   Breadcrumb,
+  BreadcrumbInput,
   ErrorPayload,
   ConsolePayload,
   NetworkPayload,
@@ -15,6 +16,7 @@ import { RateLimiter } from './rate-limiter';
 import { ContextCollector } from '../collectors/context-collector';
 import { computeFingerprint } from '../utils/fingerprint';
 import { generateId } from '../utils/id';
+import { formatErrorTitle } from '../utils/error-title';
 
 type ReportManagerOptions = Required<GhostbugOptions>;
 
@@ -23,6 +25,8 @@ export class ReportManager {
   private breadcrumbs: RingBuffer<Breadcrumb>;
   private rateLimiter: RateLimiter;
   private unsubscribers: (() => void)[] = [];
+  /** coalesceKey of the newest breadcrumb, if it has one */
+  private lastCoalesceKey: string | undefined;
 
   constructor(
     private eventBus: EventBus,
@@ -42,7 +46,7 @@ export class ReportManager {
   private subscribe(): void {
     this.unsubscribers.push(
       this.eventBus.on('error:captured', (payload: ErrorPayload) => {
-        this.addBreadcrumb({ category: 'error', message: payload.message });
+        this.addBreadcrumb({ category: 'error', message: formatErrorTitle(payload) });
         void this.handleCapturedEvent('error', payload);
       }),
       this.eventBus.on('console:captured', (payload: ConsolePayload) => {
@@ -67,7 +71,7 @@ export class ReportManager {
       this.eventBus.on('memory:captured', (payload: MemoryPayload) => {
         void this.handleCapturedEvent('memory', payload);
       }),
-      this.eventBus.on('breadcrumb:added', (data: Omit<Breadcrumb, 'timestamp'>) => {
+      this.eventBus.on('breadcrumb:added', (data: BreadcrumbInput) => {
         this.addBreadcrumb(data);
       })
     );
@@ -111,11 +115,30 @@ export class ReportManager {
     this.eventBus.emit('report:created', report);
   }
 
-  addBreadcrumb(crumb: Omit<Breadcrumb, 'timestamp'>): void {
-    this.breadcrumbs.push({
-      ...crumb,
-      timestamp: new Date().toISOString(),
-    });
+  addBreadcrumb(input: BreadcrumbInput): void {
+    const { coalesceKey, ...crumb } = input;
+    const timestamp = new Date().toISOString();
+
+    if (coalesceKey === undefined) {
+      this.lastCoalesceKey = undefined;
+      this.breadcrumbs.push({ ...crumb, timestamp });
+      return;
+    }
+
+    const last = this.breadcrumbs.peek();
+    if (last && coalesceKey === this.lastCoalesceKey) {
+      // Replace rather than mutate: reports already hold a copy of the old breadcrumb.
+      const count = typeof last.data?.count === 'number' ? last.data.count : 1;
+      this.breadcrumbs.replaceLast({
+        ...crumb,
+        data: { ...crumb.data, count: count + 1 },
+        timestamp,
+      });
+      return;
+    }
+
+    this.lastCoalesceKey = coalesceKey;
+    this.breadcrumbs.push({ ...crumb, data: { ...crumb.data, count: 1 }, timestamp });
   }
 
   getReports(): BugReport[] {
@@ -125,6 +148,7 @@ export class ReportManager {
   clear(): void {
     this.reports.clear();
     this.breadcrumbs.clear();
+    this.lastCoalesceKey = undefined;
     this.unsubscribers.forEach((fn) => fn());
     this.unsubscribers = [];
   }

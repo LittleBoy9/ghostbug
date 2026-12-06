@@ -14,7 +14,7 @@
   <a href="https://bundlephobia.com/package/ghostbug"><img src="https://img.shields.io/bundlephobia/minzip/ghostbug?style=flat-square&color=6ee7b7&label=size" alt="bundle size" /></a>
   <a href="https://github.com/LittleBoy9/ghostbug/blob/main/LICENSE"><img src="https://img.shields.io/npm/l/ghostbug.svg?style=flat-square&color=8b5cf6" alt="license" /></a>
   <img src="https://img.shields.io/badge/dependencies-0-10b981?style=flat-square" alt="zero dependencies" />
-  <img src="https://img.shields.io/badge/tests-81%20passing-6ee7b7?style=flat-square" alt="tests passing" />
+  <img src="https://img.shields.io/badge/tests-107%20passing-6ee7b7?style=flat-square" alt="tests passing" />
 </p>
 
 <p align="center">
@@ -72,7 +72,7 @@ That's it. ghostbug now silently auto-captures:
 | **Console** | `console.error()` and `console.warn()` with full arguments |
 | **Network** | Failed `fetch` and `XMLHttpRequest` (4xx/5xx) with timing |
 | **Clicks** | Last 20 user clicks with element selectors and positions |
-| **Interactions** | Form input, scroll, and resize events |
+| **Interactions** | Form input (consecutive keystrokes in a field merge into one breadcrumb; values are never recorded), scroll, and resize events |
 | **Performance** | Long Tasks, FCP, LCP, layout shifts via PerformanceObserver |
 | **Memory** | Heap usage sampling, high usage (>90%) and rapid growth (>50%) alerts |
 | **Context** | URL, browser, viewport, device pixel ratio, referrer |
@@ -213,7 +213,7 @@ ghostbug.setTags({ environment: "staging", version: "2.1.0" });
 
 ### `ghostbug.destroy()`
 
-Teardown everything — removes all listeners, restores patched APIs, unmounts widget.
+Teardown everything — removes the listeners ghostbug added, restores the APIs it patched, unmounts widget. Handlers that other code installed after `init()` are left in place, and calling it twice is safe.
 
 ```js
 ghostbug.destroy();

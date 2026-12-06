@@ -7,6 +7,7 @@ import type {
   MemoryPayload,
 } from '../types';
 import { VERSION } from '../constants';
+import { formatErrorTitle } from '../utils/error-title';
 
 export function formatAsMarkdown(reports: BugReport[]): string {
   const lines: string[] = [];
@@ -80,7 +81,7 @@ export function formatAsMarkdown(reports: BugReport[]): string {
 function formatTitle(report: BugReport): string {
   switch (report.payload.kind) {
     case 'error':
-      return `${report.payload.name || 'Error'}: ${report.payload.message}`;
+      return formatErrorTitle(report.payload);
     case 'console':
       return `Console ${report.payload.level}: ${report.payload.args[0] || ''}`;
     case 'network':

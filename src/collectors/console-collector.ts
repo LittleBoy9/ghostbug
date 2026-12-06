@@ -1,43 +1,48 @@
 import type { Collector, ConsolePayload } from '../types';
 import type { EventBus } from '../core/event-bus';
 import { safeStringify } from '../utils/safe-stringify';
+import { restoreIfOwned, type PatchState } from '../utils/patch';
 
 export class ConsoleCollector implements Collector {
   readonly name = 'console';
-  private originalError: typeof console.error | null = null;
-  private originalWarn: typeof console.warn | null = null;
+  private state: PatchState | null = null;
+  private restorers: (() => void)[] = [];
 
   constructor(private eventBus: EventBus) {}
 
   setup(): void {
-    this.originalError = console.error;
-    this.originalWarn = console.warn;
+    if (this.state) return;
+    const state: PatchState = { active: true };
+    this.state = state;
+    this.patch(state, 'error');
+    this.patch(state, 'warn');
+  }
 
-    console.error = (...args: unknown[]) => {
-      const payload: ConsolePayload = {
-        kind: 'console',
-        level: 'error',
-        args: args.map((a) => safeStringify(a)),
-      };
-      this.eventBus.emit('console:captured', payload);
-      this.originalError!.apply(console, args);
+  private patch(state: PatchState, level: ConsolePayload['level']): void {
+    const eventBus = this.eventBus;
+    const original = console[level];
+
+    const wrapper = (...args: unknown[]) => {
+      if (state.active) {
+        const payload: ConsolePayload = {
+          kind: 'console',
+          level,
+          args: args.map((a) => safeStringify(a)),
+        };
+        eventBus.emit('console:captured', payload);
+      }
+      original.apply(console, args);
     };
 
-    console.warn = (...args: unknown[]) => {
-      const payload: ConsolePayload = {
-        kind: 'console',
-        level: 'warn',
-        args: args.map((a) => safeStringify(a)),
-      };
-      this.eventBus.emit('console:captured', payload);
-      this.originalWarn!.apply(console, args);
-    };
+    console[level] = wrapper;
+    this.restorers.push(() => restoreIfOwned(console, level, wrapper, original));
   }
 
   teardown(): void {
-    if (this.originalError) console.error = this.originalError;
-    if (this.originalWarn) console.warn = this.originalWarn;
-    this.originalError = null;
-    this.originalWarn = null;
+    if (!this.state) return;
+    this.state.active = false;
+    this.state = null;
+    this.restorers.forEach((restore) => restore());
+    this.restorers = [];
   }
 }

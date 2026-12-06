@@ -3,13 +3,22 @@ import type { EventBus } from '../core/event-bus';
 
 export class InteractionCollector implements Collector {
   readonly name = 'interactions';
-  private handlers: { target: EventTarget; event: string; handler: EventListener }[] = [];
+  private handlers: {
+    target: EventTarget;
+    event: string;
+    handler: EventListener;
+    capture: boolean;
+  }[] = [];
+  // Identifies the element across keystrokes so ReportManager can merge them
+  private inputIds = new WeakMap<EventTarget, number>();
+  private nextInputId = 0;
   private scrollTimer: ReturnType<typeof setTimeout> | null = null;
   private resizeTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private eventBus: EventBus) {}
 
   setup(): void {
+    if (this.handlers.length > 0) return;
     this.addHandler(window, 'scroll', this.onScroll.bind(this), { passive: true, capture: true });
     this.addHandler(document, 'input', this.onInput.bind(this), true);
     this.addHandler(document, 'change', this.onChange.bind(this), true);
@@ -26,7 +35,9 @@ export class InteractionCollector implements Collector {
     options?: boolean | AddEventListenerOptions
   ): void {
     target.addEventListener(event, handler, options);
-    this.handlers.push({ target, event, handler });
+    // removeEventListener only matches a listener registered with the same capture flag
+    const capture = typeof options === 'boolean' ? options : !!options?.capture;
+    this.handlers.push({ target, event, handler, capture });
   }
 
   private onScroll(): void {
@@ -48,9 +59,18 @@ export class InteractionCollector implements Collector {
     const type = (target as HTMLInputElement).type
       ? `[type="${(target as HTMLInputElement).type}"]`
       : '';
+    let inputId = this.inputIds.get(target);
+    if (inputId === undefined) {
+      inputId = ++this.nextInputId;
+      this.inputIds.set(target, inputId);
+    }
+    // Never the value: only tag, id and type (a password field reads [type="password"]).
+    // Consecutive keystrokes on the same element share a coalesceKey, so they become one
+    // breadcrumb (with a count) instead of filling the trail.
     this.eventBus.emit('breadcrumb:added', {
       category: 'interaction',
       message: `Input on ${tag}${id}${type}`,
+      coalesceKey: `input:${inputId}`,
     });
   }
 
@@ -100,8 +120,10 @@ export class InteractionCollector implements Collector {
   teardown(): void {
     if (this.scrollTimer) clearTimeout(this.scrollTimer);
     if (this.resizeTimer) clearTimeout(this.resizeTimer);
-    this.handlers.forEach(({ target, event, handler }) => {
-      target.removeEventListener(event, handler);
+    this.scrollTimer = null;
+    this.resizeTimer = null;
+    this.handlers.forEach(({ target, event, handler, capture }) => {
+      target.removeEventListener(event, handler, capture);
     });
     this.handlers = [];
   }

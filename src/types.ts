@@ -136,6 +136,15 @@ export interface Breadcrumb {
   data?: Record<string, unknown>;
 }
 
+/** Internal: what collectors emit on 'breadcrumb:added'. */
+export interface BreadcrumbInput extends Omit<Breadcrumb, 'timestamp'> {
+  /**
+   * Consecutive breadcrumbs with the same key are merged into one, whose `data.count`
+   * says how many events it stands for (e.g. keystrokes in one field).
+   */
+  coalesceKey?: string;
+}
+
 // ──────────────────────────────────────────────
 // Page Context
 // ──────────────────────────────────────────────

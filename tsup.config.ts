@@ -1,4 +1,9 @@
+import { readFileSync } from 'node:fs';
 import { defineConfig } from 'tsup';
+
+const { version } = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
+// Single source of truth for the version reported in Markdown/JSON exports
+const define = { __GHOSTBUG_VERSION__: JSON.stringify(version) };
 
 export default defineConfig([
   {
@@ -12,6 +17,7 @@ export default defineConfig([
     target: 'es2020',
     outDir: 'dist',
     splitting: false,
+    define,
   },
   {
     entry: ['src/index.ts'],
@@ -22,5 +28,6 @@ export default defineConfig([
     sourcemap: true,
     target: 'es2020',
     outExtension: () => ({ js: '.iife.js' }),
+    define,
   },
 ]);

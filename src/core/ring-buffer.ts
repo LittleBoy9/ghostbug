@@ -43,6 +43,13 @@ export class RingBuffer<T> {
     return this.buffer[idx];
   }
 
+  /** Replace the most recently pushed item (no-op when empty). */
+  replaceLast(item: T): void {
+    if (this._size === 0) return;
+    const idx = (this.head - 1 + this.capacity) % this.capacity;
+    this.buffer[idx] = item;
+  }
+
   find(predicate: (item: T) => boolean): T | undefined {
     const arr = this.toArray();
     return arr.find(predicate);

@@ -1,6 +1,10 @@
 import type { GhostbugOptions } from './types';
 
-export const VERSION = '0.1.0';
+// Replaced at build time with package.json's version (tsup.config.ts, vitest.config.ts)
+declare const __GHOSTBUG_VERSION__: string;
+
+export const VERSION: string =
+  typeof __GHOSTBUG_VERSION__ === 'string' ? __GHOSTBUG_VERSION__ : '0.0.0-dev';
 
 export const DEFAULT_OPTIONS: Required<GhostbugOptions> = {
   maxReports: 50,

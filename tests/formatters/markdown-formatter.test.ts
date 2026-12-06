@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { formatAsMarkdown } from '../../src/formatters/markdown-formatter';
 import type { BugReport } from '../../src/types';
+import pkg from '../../package.json';
 
 const makeReport = (overrides: Partial<BugReport> = {}): BugReport => ({
   id: 'test-id',
@@ -101,5 +102,32 @@ describe('formatAsMarkdown', () => {
   it('shows occurrence count', () => {
     const md = formatAsMarkdown([makeReport({ count: 5 })]);
     expect(md).toContain('**Occurrences:** 5');
+  });
+
+  it('labels the header with the real package version', () => {
+    const md = formatAsMarkdown([]);
+    expect(md).toContain(`# Bug Report — ghostbug v${pkg.version}`);
+  });
+
+  it('does not repeat the error type when the message already contains it', () => {
+    // Safari passes "TypeError: …" to window.onerror, Chrome/Firefox "Uncaught TypeError: …"
+    for (const message of [
+      'TypeError: x is undefined',
+      'Uncaught TypeError: x is undefined',
+    ]) {
+      const md = formatAsMarkdown([
+        makeReport({ payload: { kind: 'error', name: 'TypeError', message } }),
+      ]);
+      expect(md).toContain('## 1. TypeError: x is undefined\n');
+      expect(md).not.toContain('TypeError: TypeError');
+      expect(md).not.toContain('TypeError: Uncaught');
+    }
+  });
+
+  it('still prefixes the error type when the message lacks it', () => {
+    const md = formatAsMarkdown([
+      makeReport({ payload: { kind: 'error', name: 'RangeError', message: 'bad length' } }),
+    ]);
+    expect(md).toContain('## 1. RangeError: bad length');
   });
 });

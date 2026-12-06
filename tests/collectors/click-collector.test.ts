@@ -83,6 +83,33 @@ describe('ClickCollector', () => {
     document.body.removeChild(p);
   });
 
+  it('never records typed text from a textarea, select or contenteditable', () => {
+    const captured: any[] = [];
+    eventBus.on('click:captured', (entry) => captured.push(entry));
+
+    const card = document.createElement('div');
+    card.innerHTML =
+      '<label>Message</label><textarea>my secret draft</textarea>' +
+      '<select><option>Option text</option></select>' +
+      '<div contenteditable="true">typed by user</div><button>Send</button>';
+    document.body.appendChild(card);
+    // A React-controlled textarea keeps its text node in step with the typed value.
+    (card.querySelector('textarea') as HTMLTextAreaElement).defaultValue = 'typed into textarea';
+
+    card.querySelector('textarea')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    card
+      .querySelector('[contenteditable]')!
+      .dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    card.click();
+
+    expect(captured[0].text).toBe('');
+    expect(captured[1].text).toBe('');
+    expect(captured[2].text).toBe('MessageSend');
+    expect(JSON.stringify(captured)).not.toMatch(/typed|secret|Option text/);
+
+    document.body.removeChild(card);
+  });
+
   it('clears click trail on teardown', () => {
     const btn = document.createElement('button');
     document.body.appendChild(btn);

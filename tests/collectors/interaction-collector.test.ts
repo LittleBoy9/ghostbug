@@ -153,4 +153,76 @@ describe('InteractionCollector', () => {
 
     expect(events.length).toBe(0);
   });
+
+  it('removes capture-phase listeners (input, change, scroll) on teardown', () => {
+    const events: unknown[] = [];
+    eventBus.on('breadcrumb:added', (data) => events.push(data));
+
+    collector.teardown();
+
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+    window.dispatchEvent(new Event('scroll'));
+    vi.advanceTimersByTime(300);
+
+    expect(events).toHaveLength(0);
+    document.body.removeChild(input);
+  });
+
+  it('teardown is idempotent and leaves listeners it did not add alone', () => {
+    const own = vi.fn();
+    document.addEventListener('input', own, true);
+
+    collector.teardown();
+    collector.teardown();
+
+    document.body.dispatchEvent(new Event('input', { bubbles: true }));
+    expect(own).toHaveBeenCalledTimes(1);
+    document.removeEventListener('input', own, true);
+  });
+
+  it('tags input breadcrumbs with a per-element coalesce key', () => {
+    const events: any[] = [];
+    eventBus.on('breadcrumb:added', (data) => events.push(data));
+
+    const a = document.createElement('input');
+    const b = document.createElement('input');
+    document.body.append(a, b);
+
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+    a.dispatchEvent(new Event('input', { bubbles: true }));
+    b.dispatchEvent(new Event('input', { bubbles: true }));
+
+    expect(events[0].coalesceKey).toBeTruthy();
+    expect(events[1].coalesceKey).toBe(events[0].coalesceKey);
+    // Same selector text, different element: must not merge
+    expect(events[2].message).toBe(events[0].message);
+    expect(events[2].coalesceKey).not.toBe(events[0].coalesceKey);
+
+    a.remove();
+    b.remove();
+  });
+
+  it('never records the typed value of a password field', () => {
+    const events: unknown[] = [];
+    eventBus.on('breadcrumb:added', (data) => events.push(data));
+
+    const input = document.createElement('input');
+    input.type = 'password';
+    input.id = 'pw';
+    input.setAttribute('value', 'hunter2-attr');
+    document.body.appendChild(input);
+
+    input.value = 'hunter2';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+
+    expect(events).toHaveLength(2);
+    expect(JSON.stringify(events)).not.toContain('hunter2');
+    expect(events[0]).toMatchObject({ message: 'Input on input#pw[type="password"]' });
+
+    input.remove();
+  });
 });

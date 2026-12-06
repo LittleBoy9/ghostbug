@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { formatAsJSON } from '../../src/formatters/json-formatter';
 import type { BugReport } from '../../src/types';
+import pkg from '../../package.json';
 
 describe('formatAsJSON', () => {
   it('formats reports as valid JSON with metadata', () => {
@@ -34,7 +35,9 @@ describe('formatAsJSON', () => {
     const parsed = JSON.parse(json);
 
     expect(parsed.generator).toBe('ghostbug');
-    expect(parsed.version).toBe('0.1.0');
+    // Must track package.json so the label can't go stale again
+    expect(parsed.version).toBe(pkg.version);
+    expect(parsed.version).not.toBe('0.1.0');
     expect(parsed.reportCount).toBe(1);
     expect(parsed.reports).toHaveLength(1);
     expect(parsed.reports[0].payload.message).toBe('Test error');

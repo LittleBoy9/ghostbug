@@ -2,6 +2,7 @@ import type { Collector, ClickEntry } from '../types';
 import type { EventBus } from '../core/event-bus';
 import { RingBuffer } from '../core/ring-buffer';
 import { generateSelector } from '../utils/selector';
+import { elementLabelText } from '../utils/element-text';
 
 export class ClickCollector implements Collector {
   readonly name = 'click';
@@ -24,7 +25,7 @@ export class ClickCollector implements Collector {
         timestamp: new Date().toISOString(),
         selector: generateSelector(target),
         tagName: target.tagName.toLowerCase(),
-        text: (target.textContent || '').trim().slice(0, 100),
+        text: elementLabelText(target),
         position: { x: event.clientX, y: event.clientY },
       };
 
